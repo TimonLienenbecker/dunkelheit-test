@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Dunkelheit</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Dunkelheit">
+<meta name="theme-color" content="#050506">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--nacht:#050506;--knochen:#e6dcc3;--leise:#b9b09c;--glut:#ff9a2e;--stein:#23252b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--nacht);color:var(--knochen);overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font:17px/1.45 "Alegreya",Georgia,serif}
+/* The whole screen, and as its padding the edge where nothing that matters may lie (camera, corners, the home line). */
+#rand{position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#buehne{position:absolute;left:0;top:0;transform-origin:0 0;background:var(--nacht)}
+canvas{display:block;outline:none;touch-action:none;position:absolute;width:100%;height:100%}
+#tor{position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:18px 40px;padding:20px max(28px,var(--rechts,0px)) 20px max(28px,var(--links,0px));background:radial-gradient(circle at 26% 62%,#3a1f0c 0,#140c08 26%,var(--nacht) 58%)}
+#tor>*{flex:1 1 270px}
+#tor h1{font-size:46px;line-height:1.05;margin:0 0 14px;font-weight:600;letter-spacing:.01em}
+#tor ul{margin:0;padding:0;list-style:none;display:grid;gap:9px;color:var(--leise)}#tor b{color:var(--knochen);font-weight:600}
+#los{font:600 20px/1 "Alegreya",Georgia,serif;color:var(--nacht);background:var(--glut);border:0;min-height:56px;padding:0 34px;clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px)}
+#los:disabled{background:var(--stein);color:var(--knochen)}
+#los:focus-visible{outline:3px solid var(--knochen)}
+#strich{height:3px;background:var(--stein);margin-top:16px;max-width:260px}#strich i{display:block;height:100%;width:0;background:var(--glut)}
+#wort{font-size:15px;min-height:1.5em;margin-top:8px;color:var(--leise);overflow-wrap:anywhere}
+#stand{font-size:13px;color:var(--leise);margin-top:2px}
+</style></head><body>
+<div id="rand"></div>
+<div id="buehne">
+ <canvas id="canvas" tabindex="0"></canvas>
+ <div id="tor">
+  <div><h1>Dunkelheit</h1><button id="los">Spiel laden</button><div id="strich"><i></i></div><div id="wort"></div><div id="stand">Stand 25.12. 08:58</div></div>
+  <ul>
+   <li><b>Karte hochziehen</b> spielt sie.</li>
+   <li><b>Antippen</b> zeigt groß, was etwas ist.</li>
+   <li id="heim"><b>Als App:</b> in Safari auf „Teilen“, dann „Zum Home-Bildschirm“. So füllt es den ganzen Schirm und läuft auch ohne Netz.</li>
+  </ul>
+ </div>
+</div>
+<script>
+// Phones silence a page they put aside and do not always give the sound back: the next touch does.
+const TOENE=[],Ton=window.AudioContext;
+if(Ton)window.AudioContext=class extends Ton{constructor(...a){super(...a);TOENE.push(this)}};
+const wecke=()=>{for(const t of TOENE)if(t.state!=='running'&&t.state!=='closed')t.resume().catch(()=>{})};
+for(const t of['touchend','mouseup','keydown'])document.addEventListener(t,wecke,true);
+// Godot takes every pointer for its mouse. A finger speaks through ui/kit/Finger.gd alone, or a second pointer stays under it.
+addEventListener('pointermove',e=>{if(e.pointerType==='touch')e.stopImmediatePropagation()},true);
+// A touch the system takes away (a swipe to the home screen, a call) is no end of a touch, but Godot hears one and would play
+// the card. It gets it as let go far off the glass: ui/kit/Finger.gd lets such a touch be.
+addEventListener('touchcancel',e=>{
+  e.stopImmediatePropagation();
+  const weg=new Event('touchend',{cancelable:true});
+  weg.changedTouches=[...e.changedTouches].map(t=>({identifier:t.identifier,clientX:-1e6,clientY:-1e6}));
+  e.target.dispatchEvent(weg)},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const t of TOENE)t.suspend().catch(()=>{});else wecke()});
+</script>
+<script src="spiel.js"></script>
+<script>
+{
+const TEILE={"index.wasm":{"roh":37700666,"teile":[["wasm_0.591af9a5.bin",6291456],["wasm_1.591af9a5.bin",3090854]]},"index.pck":{"roh":24914912,"teile":[["pck_0.591af9a5.bin",6291456],["pck_1.591af9a5.bin",6291456],["pck_2.591af9a5.bin",6291456],["pck_3.591af9a5.bin",290421]]}},QUER=true;
+const $=i=>document.getElementById(i),C=$('canvas'),B=$('buehne'),R=$('rand');
+const alle=Object.values(TEILE).flatMap(t=>t.teile),ganz=alle.reduce((s,t)=>s+t[1],0),MB=n=>Math.round(n/1048576);
+const wort=t=>{$('wort').textContent=t},warte=ms=>new Promise(r=>setTimeout(r,ms));
+// Pixels drawn for each CSS pixel; `achte` steps down.
+const SCHAERFE=[3,2,1.5];let stufe=0;
+
+// The stage lies the way the game is made for: on a phone held the other way it is turned by a quarter.
+// The game reads window.BUEHNE: size of the stage and its edge [left, top, right, bottom], all in CSS pixels.
+function lege(){
+  const w=R.offsetWidth,h=R.offsetHeight,s=getComputedStyle(R),[o,r,u,l]=['Top','Right','Bottom','Left'].map(x=>parseFloat(s['padding'+x])||0);
+  const dreh=(h>w)===QUER&&matchMedia('(pointer:coarse)').matches,b=dreh?h:w,t=dreh?w:h;
+  window.GEDREHT=dreh;
+  window.BUEHNE={breite:b,hoehe:t,rand:dreh?[o,r,u,l]:[l,o,r,u]};
+  B.style.width=b+'px';B.style.height=t+'px';
+  B.style.transform=dreh?'translateX('+w+'px) rotate(90deg)':'none';
+  B.style.setProperty('--links',BUEHNE.rand[0]+'px');B.style.setProperty('--rechts',BUEHNE.rand[2]+'px');
+  const k=Math.min(devicePixelRatio||1,SCHAERFE[stufe]),cw=Math.round(b*k),ch=Math.round(t*k);
+  if(C.width!==cw||C.height!==ch){C.width=cw;C.height=ch}
+}
+// Tells of turning the phone, of Safari's bars coming and going and of a changed edge alike.
+new ResizeObserver(lege).observe(R);lege();
+
+// Too slow for this phone: draw on fewer pixels. Where that does not help it was not the pixels (a phone that saves its
+// battery draws 30 pictures whatever they cost), and they come back.
+function achte(){
+  let n=0,seit=performance.now(),vorher=0;
+  const f=t=>{n++;
+    if(document.hidden){n=0;seit=t}
+    else if(t-seit>3000){const ms=(t-seit)/n;n=0;seit=t;
+      if(vorher&&ms>vorher*.9){stufe--;lege();return}
+      vorher=0;
+      if(ms>22&&ms<250&&stufe<SCHAERFE.length-1){vorher=ms;stufe++;lege()}}
+    requestAnimationFrame(f)};
+  requestAnimationFrame(f)}
+
+// The key stands behind the # of the link; the home screen keeps the whole link, the browser remembers a key that opened.
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const kenne=()=>{try{return localStorage.dunkelheit||''}catch{return''}};
+let key=null;
+const auf=d=>crypto.subtle.decrypt({name:'AES-GCM',iv:d.subarray(0,12)},key,d.subarray(12));
+async function schliesse_auf(){
+  for(const k of[decodeURIComponent(location.hash.slice(1)),kenne()]){
+    if(!k)continue;
+    const roh=await crypto.subtle.importKey('raw',new TextEncoder().encode(k),'PBKDF2',false,['deriveKey']);
+    key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:bytes('jOCEa81ysTPC8xvfRPb1mg=='),iterations:300000},roh,{name:'AES-GCM',length:256},false,['decrypt']);
+    try{await auf(bytes('8uhUnJ4dTNkk6hww0ziNrg4qw9PwcjLnsE7hp0kc4H8VZHAWlSY='))}catch{continue}
+    try{localStorage.dunkelheit=k}catch{}
+    if(location.hash.slice(1)!==encodeURIComponent(k))history.replaceState(null,'','#'+encodeURIComponent(k));
+    return}
+  throw new Error(location.hash.length>1?'Der Schlüssel im Link stimmt nicht.':'Im Link fehlt der Schlüssel.')}
+
+// The helper that keeps the files for the next time has to stand before they come.
+const helfer=!navigator.serviceWorker||navigator.serviceWorker.controller?Promise.resolve():Promise.race([warte(2500),new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r))]);
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+
+async function hole(name,mehr){
+  const{teile,roh}=TEILE[name];
+  const stuecke=await Promise.all(teile.map(async([f])=>{
+    for(let v=0;;v++){let n=0;
+      try{const r=await fetch(f);if(!r.ok)throw new Error(f+': '+r.status);
+        const l=r.body.getReader(),da=[];
+        for(;;){const{done,value}=await l.read();if(done)break;da.push(value);n+=value.length;mehr(value.length)}
+        return new Blob(da)}
+      catch(e){mehr(-n);if(v>1)throw e;await warte(400)}}}));
+  const gz=await auf(new Uint8Array(await new Blob(stuecke).arrayBuffer()));
+  const klar=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if(klar.byteLength!==roh)throw new Error(name+' ist unvollständig angekommen.');
+  return klar}
+
+let laeuft=false,gestartet=false;
+async function los(){
+  if(laeuft)return;
+  if(gestartet){location.reload();return}
+  laeuft=true;$('los').disabled=true;$('los').textContent='Lädt';
+  let da=0;const mehr=n=>{da+=n;$('strich').firstChild.style.width=100*da/ganz+'%';wort(MB(da)+' von '+MB(ganz)+' MB')};
+  try{
+    if(typeof DecompressionStream==='undefined')throw new Error('Dieser Browser ist zu alt (Safari ab 16.4, Chrome ab 80).');
+    await schliesse_auf();await helfer;
+    const[wasm,pck]=await Promise.all([hole('index.wasm',mehr),hole('index.pck',mehr)]);
+    $('los').textContent='Öffnet';wort('');gestartet=true;
+    const echt=window.fetch.bind(window);
+    window.fetch=(u,o)=>String(u.url||u).split('?')[0].endsWith('index.wasm')?Promise.resolve(new Response(wasm,{headers:{'Content-Type':'application/wasm'}})):echt(u,o);
+    // Words after ?args= reach the game as if they stood behind its command line.
+    const args=new URLSearchParams(location.search).get('args');
+    const wie={canvas:C,canvasResizePolicy:0,executable:'index',mainPack:'index.pck',experimentalVK:false,focusCanvas:true,fileSizes:{'index.wasm':wasm.byteLength,'index.pck':pck.byteLength},gdextensionLibs:[],
+      args:['--main-pack','index.pck'].concat(args?['--'].concat(args.split(' ')):[]),onPrintError:(...a)=>{console.error(...a);(window.FEHLER=window.FEHLER||[]).push(a.join(' '))}};
+    const engine=new Engine(wie);
+    await engine.init('index');
+    engine.copyToFS('index.pck',pck);
+    await engine.start(wie);
+    window.fetch=echt;
+    $('tor').remove();achte();
+    navigator.storage?.persist?.().catch(()=>{});
+  }catch(e){laeuft=false;$('los').disabled=false;$('los').textContent='Noch einmal';wort(e&&e.message||String(e))}
+}
+$('los').onclick=los;
+wort('Etwa '+MB(ganz)+' MB, am besten im WLAN.');
+if(navigator.standalone||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||!/iPhone|iPad/.test(navigator.userAgent))$('heim').remove();
+// Whoever has the files on his phone already waits for no press.
+Promise.all(alle.map(([f])=>caches.match(f))).then(d=>{if(d.every(Boolean))los()}).catch(()=>{});
+
+for(const t of['touchmove','gesturestart','dblclick','contextmenu'])document.addEventListener(t,e=>e.preventDefault(),{passive:false});
+}
+</script></body></html>
